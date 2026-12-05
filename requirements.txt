@@ -6,3 +6,5 @@ mutagen>=1.47
 requests>=2.31
 fastapi>=0.110
 uvicorn[standard]>=0.29
+# Reads LRCLIB's Lyricsfile (YAML), where its word timing lives.
+pyyaml>=6.0

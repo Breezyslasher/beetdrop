@@ -202,7 +202,7 @@ class TestSyntheticDetection:
     def test_synthetic_never_returned_by_fetch(self, monkeypatch):
         import beetdrop.lyrics as lyrics_module
         monkeypatch.setattr(lyrics_module, "_lrclib",
-                            lambda a, t, al, d: SYNTHETIC)
+                            lambda a, t, al, d, **k: SYNTHETIC)
         monkeypatch.setattr(lyrics_module.musixmatch, "fetch_synced",
                             lambda *a, **k: None)
         # A source handing back placeholder text yields nothing at all.
@@ -211,7 +211,7 @@ class TestSyntheticDetection:
     def test_falls_back_when_primary_is_synthetic(self, monkeypatch):
         import beetdrop.lyrics as lyrics_module
         monkeypatch.setattr(lyrics_module, "_lrclib",
-                            lambda a, t, al, d: SYNTHETIC)
+                            lambda a, t, al, d, **k: SYNTHETIC)
         monkeypatch.setattr(lyrics_module.musixmatch, "fetch_synced",
                             lambda *a, **k: REAL)
         assert strip_source(lyrics_module.fetch_synced_lyrics(
@@ -662,8 +662,8 @@ class TestStatsNameTheTracks:
 
 class TestUpgradeAsksOnlyApple:
     """The upgrade pass keeps a result only when it has per-word timing,
-    and Apple is the only source of that. Asking the others is round trips
-    spent on an answer that is thrown away."""
+    and only Apple and LRCLIB (its Lyricsfile) can supply that. Asking
+    Musixmatch is round trips spent on an answer that is thrown away."""
 
     def _count(self, **kwargs):
         import time
@@ -697,7 +697,9 @@ class TestUpgradeAsksOnlyApple:
 
     def test_word_only_skips_the_sources_that_cannot_answer(self):
         hosts = self._count(word_by_word=True, word_only=True)
-        assert all("apple" in h for h in hosts), hosts
+        assert any("apple" in h for h in hosts), hosts
+        assert any("lrclib" in h for h in hosts), hosts
+        assert not any("musixmatch" in h for h in hosts), hosts
 
     def test_without_word_only_the_whole_chain_is_walked(self):
         hosts = self._count(word_by_word=True)

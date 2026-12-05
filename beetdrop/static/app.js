@@ -1336,7 +1336,7 @@ const app = createApp({
         this.upsertJob(job);
         this.goTo("queue");
         this.showToast(redoWords
-          ? "Re-rendering every word-by-word sidecar"
+          ? "Re-rendering the word-by-word sidecars Beetdrop wrote"
           : upgrade
             ? "Upgrading existing lyrics to word-by-word"
             : refresh

@@ -105,8 +105,8 @@ def cmd_scan_lyrics(args, config: Config) -> int:
     from .backfill import backfill_lyrics, estimate_word_coverage, lyrics_stats
     if args.estimate is not None:
         if not config.apple_token:
-            print("error: no Apple media-user-token configured, and Apple is "
-                  "the only source of word timing", file=sys.stderr)
+            print("error: no Apple media-user-token configured, and this "
+                  "estimates Apple's word timing", file=sys.stderr)
             return 1
         est = estimate_word_coverage(config, sample=args.estimate,
                                      on_detail=lambda text: print(text))
@@ -290,8 +290,11 @@ def cmd_lyrics_probe(args, config: Config) -> int:
             print("  error: %s: %s" % (type(exc).__name__, exc))
 
     print("\n-- other sources --")
-    lrclib = _lrclib(artist, title, "", duration)
-    print("  lrclib:     %s" % ("hit (line-level)" if lrclib else "no match"))
+    lrclib = _lrclib(artist, title, "", duration, words=True)
+    print("  lrclib:     %s" % (
+        "no match" if not lrclib else
+        "hit (WORD - its Lyricsfile has word timing)" if has_word_timing(lrclib)
+        else "hit (line-level)"))
     mxm = _musixmatch(artist, title, "", duration, config.musixmatch_token)
     print("  musixmatch: %s" % (
         "hit (line-level)" if mxm else

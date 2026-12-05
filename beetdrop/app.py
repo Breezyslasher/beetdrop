@@ -1170,9 +1170,10 @@ def create_app(base_config: Optional[Config] = None) -> FastAPI:
         of any provider - so it answers directly rather than going
         through the queue.
 
-        It never guesses. Of the three sources only Apple has per-word
-        timing, so a word-level sidecar Beetdrop wrote can only have come
-        from Apple. A line-level one is left untagged: all three sources
+        It never guesses. Before LRCLIB's word timing was read - in the
+        build that tags everything it writes - only Apple had per-word
+        timing, so an untagged word-level sidecar Beetdrop wrote can only
+        have come from Apple. A line-level one is left untagged: all three sources
         produce those and the file does not say which, and a plausible
         source written in would later be read as a fact. So is a file
         another tool converted - one that names its own writer, or has a

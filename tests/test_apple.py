@@ -134,7 +134,7 @@ class TestSearchAndFetch:
 
 class TestProviderChain:
     def _sources(self, monkeypatch, lrclib=None, mxm=None, apl=None):
-        monkeypatch.setattr(lyrics_module, "_lrclib", lambda a, t, al, d: lrclib)
+        monkeypatch.setattr(lyrics_module, "_lrclib", lambda a, t, al, d, **k: lrclib)
         monkeypatch.setattr(lyrics_module.musixmatch, "fetch_synced",
                             lambda *a, **k: mxm)
         monkeypatch.setattr(lyrics_module.apple, "fetch_synced",
@@ -151,7 +151,7 @@ class TestProviderChain:
             "A", "S", provider="lrclib", apple_token="t")) == "[00:02.00]A"
 
     def test_apple_skipped_without_token(self, monkeypatch):
-        monkeypatch.setattr(lyrics_module, "_lrclib", lambda a, t, al, d: None)
+        monkeypatch.setattr(lyrics_module, "_lrclib", lambda a, t, al, d, **k: None)
         monkeypatch.setattr(lyrics_module.musixmatch, "fetch_synced",
                             lambda *a, **k: None)
         monkeypatch.setattr(
@@ -287,7 +287,7 @@ class TestWordByWordPreference:
                 return value
             return inner
         monkeypatch.setattr(lyrics_module, "_lrclib",
-                            lambda a, t, al, d: track("lrclib", lrclib)())
+                            lambda a, t, al, d, **k: track("lrclib", lrclib)())
         monkeypatch.setattr(lyrics_module.musixmatch, "fetch_synced",
                             track("musixmatch", mxm))
         monkeypatch.setattr(lyrics_module.apple, "fetch_synced",
@@ -361,7 +361,7 @@ class TestLyricsProbe:
         music.mkdir()
         config = Config(music_root=music, scratch_root=tmp_path / "s",
                         config_dir=tmp_path / "c")
-        monkeypatch.setattr(lyrics_module, "_lrclib", lambda *a: None)
+        monkeypatch.setattr(lyrics_module, "_lrclib", lambda *a, **k: None)
         monkeypatch.setattr(lyrics_module, "_musixmatch", lambda *a: None)
         rc, out = self._run(capsys, config)
         assert rc == 0
@@ -382,7 +382,7 @@ class TestLyricsProbe:
                                            "artistName": "5 Seconds of Summer",
                                            "durationInMillis": 189000}}]}}}, 200))
         monkeypatch.setattr(apple, "fetch_ttml", lambda *a, **k: WORD_TTML)
-        monkeypatch.setattr(lyrics_module, "_lrclib", lambda *a: None)
+        monkeypatch.setattr(lyrics_module, "_lrclib", lambda *a, **k: None)
         monkeypatch.setattr(lyrics_module, "_musixmatch", lambda *a: None)
         rc, out = self._run(capsys, config)
         assert rc == 0
@@ -401,7 +401,7 @@ class TestLyricsProbe:
                 {"id": "1", "attributes": {"name": "Social Casualty (Live)",
                                            "artistName": "5SOS",
                                            "durationInMillis": 249000}}]}}}, 200))
-        monkeypatch.setattr(lyrics_module, "_lrclib", lambda *a: None)
+        monkeypatch.setattr(lyrics_module, "_lrclib", lambda *a, **k: None)
         monkeypatch.setattr(lyrics_module, "_musixmatch", lambda *a: None)
         rc, out = self._run(capsys, config)
         assert "duration tolerance" in out

@@ -119,7 +119,7 @@ class TestFetchSynced:
 
 class TestProviderChain:
     def _mock(self, monkeypatch, lrclib=None, mxm=None):
-        monkeypatch.setattr(lyrics_module, "_lrclib", lambda a, t, al, d: lrclib)
+        monkeypatch.setattr(lyrics_module, "_lrclib", lambda a, t, al, d, **k: lrclib)
         monkeypatch.setattr(lyrics_module.musixmatch, "fetch_synced",
                             lambda tok, a, t, d: mxm)
 
@@ -144,7 +144,7 @@ class TestProviderChain:
             "A", "S", musixmatch_token="tok", provider="musixmatch")) == "[00:01.00]L"
 
     def test_musixmatch_skipped_without_token(self, monkeypatch):
-        monkeypatch.setattr(lyrics_module, "_lrclib", lambda a, t, al, d: None)
+        monkeypatch.setattr(lyrics_module, "_lrclib", lambda a, t, al, d, **k: None)
         monkeypatch.setattr(lyrics_module.musixmatch, "fetch_synced",
                             lambda *a, **k: (_ for _ in ()).throw(AssertionError("called")))
         # No token: musixmatch never called even when it is primary.

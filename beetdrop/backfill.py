@@ -27,6 +27,7 @@ from .lyrics import (
     has_backwards_word_timing,
     has_word_timing,
     looks_synthetic,
+    lyric_provenance,
 )
 from .matching import normalize_artist
 
@@ -199,8 +200,8 @@ def estimate_word_coverage(config: Config, sample: int = 100,
 class RichsyncEstimate:
     """Whether Musixmatch is worth adding as a second word-by-word source.
 
-    Apple is the only one today, so every track it cannot serve is simply
-    without word timing. Musixmatch has a word-level tier of its own -
+    Apple was the first, and every track it cannot serve falls to LRCLIB's
+    Lyricsfile or goes without word timing. Musixmatch has a word-level tier of its own -
     richsync - and the question is not whether it exists but how much of
     *this* library it covers, and specifically how much of the part Apple
     already fails on. A source that only duplicates Apple is worth
@@ -581,11 +582,12 @@ def tag_existing_sources(root: Path,
                          on_detail: Callable[[str], None] = _noop) -> TagResult:
     """Write a source tag onto sidecars that predate the tag.
 
-    Offline, and it never guesses. Of the three sources only Apple has
-    per-word timing, so a word-level sidecar Beetdrop wrote can only have
-    come from Apple - an inference from what the other two are capable
-    of, not a hunch, and it covers exactly the files a rendering defect
-    would spoil.
+    Offline, and it never guesses. Until LRCLIB's word timing was read -
+    in the same build that tags every file it writes - Apple was the only
+    source of per-word timing, so an untagged word-level sidecar Beetdrop
+    wrote can only have come from Apple: an inference from what the
+    sources were capable of, not a hunch, and it covers exactly the files
+    a rendering defect would spoil.
 
     That inference holds only while Beetdrop is the sole thing writing
     word timing into the library. A forced aligner converting line-level
@@ -677,12 +679,19 @@ def iter_audio_line_level_lyrics(root: Path):
 
 
 def iter_audio_word_level_lyrics(root: Path):
-    """Audio whose .lrc already carries per-word timing.
+    """Audio whose .lrc carries per-word timing Beetdrop wrote.
 
     A rendering defect in a word-level sidecar can only be repaired by
-    asking Apple again: the file itself no longer records where the word
-    breaks were, so nothing on disk can tell a sound file from a spoiled
-    one. This yields all of them, for a pass that re-renders the lot.
+    asking again: the file itself no longer records where the word breaks
+    were, so nothing on disk can tell a sound file from a spoiled one.
+    This yields all of Beetdrop's, for a pass that re-renders the lot.
+
+    Only Beetdrop's. The defect being repaired is in how Beetdrop rendered
+    them; a file another tool wrote - a forced aligner's, which says so in
+    its [re:] tag or leaves a .lrc.bak beside it - has none of it to
+    repair, and replacing it on every run would undo that work for
+    whichever tracks Apple has since gained, without anyone choosing that.
+    An untagged file with no .lrc.bak is Beetdrop's from before the tag.
     """
     for path in sorted(root.rglob("*")):
         if not (path.is_file() and path.suffix.lower() in AUDIO_EXTS):
@@ -694,7 +703,11 @@ def iter_audio_word_level_lyrics(root: Path):
             text = sidecar.read_text(encoding="utf-8", errors="ignore")
         except OSError:
             continue
-        if has_word_timing(text):
+        if not has_word_timing(text):
+            continue
+        writer = lyric_provenance(text).writer
+        if writer.lower() == "beetdrop" or (
+                not writer and not sidecar.with_suffix(".lrc.bak").exists()):
             yield path
 
 

@@ -36,8 +36,8 @@ Standalone: no beets, no external tagger, one container.
    only plain text are skipped. Musixmatch needs a session token - fetch
    the latest one with a button in Settings (same as updating yt-dlp), or
    paste your own. Apple Music has the best coverage by a distance,
-   including older catalogue the other two miss entirely, and is the only
-   source with per-word timing; it needs the media-user-token of an
+   including older catalogue the other two miss entirely, and its
+   per-word timing is measured; it needs the media-user-token of an
    account with an active subscription. Either paste one, or sign in to
    Apple from Settings and Beetdrop mints it for you (SRP + 2FA). The
    Apple ID password is used only for the sign-in exchange - never
@@ -47,7 +47,15 @@ Standalone: no beets, no external tagger, one container.
    inert until a token is set. Per-word output (Enhanced/A2 LRC) is off by default
    because Plex, Navidrome, Jellyfin and Kodi are line-level and would
    show the inline tags as text - enable it with BEETDROP_WORD_LYRICS or
-   in Settings if your player understands A2. Best effort, and toggleable
+   in Settings if your player understands A2. With it on, word timing
+   comes from Apple first, then from LRCLIB, whose records carry a
+   Lyricsfile (a YAML lyrics format) with per-word timing for some tracks
+   - often aligned by a tool rather than measured - and only then does a
+   line-level answer from any source count. The upgrade pass asks both.
+   A file that already records which tool made it, in the same `[re:]`
+   form Beetdrop writes (`[re:lrc-align 1.3.1 align word]`, say), keeps
+   that record when fetched, so Stats shows aligned timing as its own
+   source rather than as LRCLIB's or Beetdrop's. Best effort, and toggleable
    in Settings (or BEETDROP_LYRICS). A "Fetch
    lyrics for existing library" button (CLI: `scan-lyrics`) backfills sidecars for
    tracks already in the library that have none yet, using the same
@@ -72,9 +80,10 @@ Standalone: no beets, no external tagger, one container.
    counts as "untagged", which means unrecorded and never "not Apple".
    Those can be partly recovered without asking any provider anything:
    "Tag what can be established" (CLI: `scan-lyrics --tag-sources`) walks
-   the library offline and tags every word-by-word sidecar as Apple,
-   since Apple is the only source with per-word timing - an inference
-   from what the other two can do, not a guess. Line-level sidecars are
+   the library offline and tags every untagged word-by-word sidecar as
+   Apple, since until LRCLIB's word timing was read (in a build that tags
+   everything it writes) Apple was the only source of it - an inference
+   from what the sources could do, not a guess. Line-level sidecars are
    left untagged, because all three produce those and nothing in the file
    tells them apart; a plausible source written in would later be read as
    a fact. Those get tagged when a pass rewrites them. The build is
@@ -99,6 +108,11 @@ Standalone: no beets, no external tagger, one container.
    without this nothing found it and a word-by-word highlighter silently
    skips the words that share an instant. Both counts come out of the
    same read of each sidecar as everything else on those screens.
+   "Re-render word-by-word" (CLI: `scan-lyrics --redo-words`) re-fetches
+   only the word-by-word sidecars Beetdrop wrote - tagged as Beetdrop's,
+   or untagged with no `.lrc.bak` beside them. Another tool's, such as a
+   forced aligner's, are left alone rather than replaced whenever Apple
+   gains the track.
 
 Grabs that cannot be verified against MusicBrainz are filed under
 _review/ with YouTube-derived tags and an unverified marker, so the
@@ -500,7 +514,7 @@ python -m beetdrop lyrics-probe "Artist" "Title" [--duration N]  # why a track i
 python -m beetdrop scan-lyrics [--refresh|--upgrade|--redo-words|--stats]  # backfill .lrc
                                                # --refresh purges junk first
                                                # --upgrade re-fetches line-level as word-by-word
-                                               # --redo-words re-renders every word-by-word .lrc
+                                               # --redo-words re-renders Beetdrop's word-by-word .lrc
                                                # --tag-sources tags existing sidecars, offline
 python -m beetdrop richsync-probe [--sample N] [--verify N]  # is Musixmatch
                                                # worth adding as a 2nd word source?

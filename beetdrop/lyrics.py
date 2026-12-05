@@ -16,6 +16,7 @@ from difflib import SequenceMatcher
 from typing import NamedTuple, Optional
 
 import requests
+import yaml
 
 from . import __version__, apple, musixmatch
 from .matching import base_title, normalize_artist
@@ -159,8 +160,28 @@ def stamp_source(lrc: str, source: str, version: str = "") -> str:
         return lrc
     body = strip_source(lrc)
     timing = "word" if has_word_timing(body) else "line"
+    if _keeps_own_tag(lrc, timing):
+        return lrc
     return "[re:beetdrop %s %s %s]\n%s" % (version or __version__, source,
                                            timing, body)
+
+
+def _keeps_own_tag(lrc: str, timing: str) -> bool:
+    """Whether a fetched file already records who made it, in the same
+    "writer version source timing" form, so that record stands.
+
+    A word-by-word file a forced aligner wrote and someone published says
+    "[re:lrc-align 1.3.1 align word]": Beetdrop only fetched it, and
+    stamping itself over that would lose the one fact Stats and the
+    repair passes need - that the timing was aligned, not measured. A
+    loose "[re:]" naming whichever editor was used, or one whose timing
+    does not describe the text, says less than Beetdrop's own and is
+    replaced.
+    """
+    found = lyric_provenance(lrc)
+    return (bool(found.writer and found.version and found.source)
+            and found.writer.lower() != "beetdrop"
+            and found.timing == timing)
 
 
 def looks_synthetic(lrc: str) -> bool:
@@ -294,21 +315,100 @@ def _get_json(url: str, params: dict):
         return None
 
 
-def _synced_of(row) -> Optional[str]:
+# LRCLIB keeps word timing in a Lyricsfile - a YAML document every record
+# carries beside syncedLyrics - not in syncedLyrics, which is line-level
+# only. Lyricsfile 1.0 (a draft): lines[] of {text, start_ms, end_ms?,
+# words[]?}, each word {text, start_ms, end_ms?}, word text carrying its
+# own whitespace.
+LYRICSFILE_MAX = 2_000_000
+
+
+def lyricsfile_to_lrc(document: str) -> Optional[str]:
+    """Enhanced (A2) LRC from a Lyricsfile's word timing, written the way
+    Apple's is: a [mm:ss.xx] line time, then <mm:ss.xx> before each word.
+
+    None when it has no word timing at all - the line-level syncedLyrics
+    beside it is the better answer then - or cannot be read. A line
+    without words of its own keeps its line timing. Time is forced to run
+    forwards within a line, as for Apple: a word stamped before the one
+    ahead of it would make a player rewind mid-line.
+    """
+    if not document or len(document) > LYRICSFILE_MAX:
+        return None
+    try:
+        data = yaml.safe_load(document)
+    except yaml.YAMLError:
+        return None
+    if not isinstance(data, dict) or str(data.get("version")) != "1.0":
+        return None     # an unknown version is not read as 1.0
+    rows, any_words = [], False
+    for line in data.get("lines") or []:
+        if not isinstance(line, dict):
+            continue
+        start = _ms(line.get("start_ms"))
+        if start is None:
+            continue
+        rendered = _render_lyricsfile_words(line.get("words"), start)
+        if rendered:
+            any_words = True
+        else:
+            rendered = " ".join(str(line.get("text") or "").split())
+        rows.append((start, "[%s]%s" % (apple._stamp(start / 1000.0), rendered)))
+    if not any_words:
+        return None
+    rows.sort(key=lambda row: row[0])
+    return "\n".join(text for _, text in rows)
+
+
+def _ms(value) -> Optional[int]:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return int(value) if value >= 0 else None
+
+
+def _render_lyricsfile_words(words, line_start: int) -> str:
+    pieces, running, gap = [], line_start, False
+    for word in words or []:
+        if not isinstance(word, dict):
+            continue
+        raw = str(word.get("text") or "")
+        text = raw.strip()
+        gap = gap or raw[:1].isspace()
+        if not text:
+            gap = gap or bool(raw)
+            continue
+        at = _ms(word.get("start_ms"))
+        if at is None or at < running:
+            at = running
+        running = at
+        if pieces and gap:
+            pieces.append(" ")
+        pieces.append("<%s>%s" % (apple._stamp(at / 1000.0), text))
+        gap = raw[-1:].isspace()
+    return "".join(pieces)
+
+
+def _synced_of(row, words: bool = False) -> Optional[str]:
+    """The lyrics in an LRCLIB record: word-by-word from its Lyricsfile
+    when asked for and it has them, else its line-level syncedLyrics."""
     if not isinstance(row, dict):
         return None
+    if words and row.get("hasWordSync"):
+        rendered = lyricsfile_to_lrc(row.get("lyricsfile") or "")
+        if rendered:
+            return rendered
     # Plain-only results are intentionally skipped.
     return (row.get("syncedLyrics") or "").strip() or None
 
 
 def _lrclib_get(artist: str, title: str, album: str,
-                duration_seconds: Optional[int]) -> Optional[str]:
+                duration_seconds: Optional[int], words: bool = False) -> Optional[str]:
     params = {"artist_name": artist, "track_name": title}
     if album:
         params["album_name"] = album
     if duration_seconds:
         params["duration"] = str(int(duration_seconds))
-    return _synced_of(_get_json(LRCLIB_GET, params))
+    return _synced_of(_get_json(LRCLIB_GET, params), words)
 
 
 def _is_same_track(row: dict, artist: str, title: str) -> bool:
@@ -326,7 +426,7 @@ def _is_same_track(row: dict, artist: str, title: str) -> bool:
 
 
 def _lrclib_search(artist: str, title: str,
-                   duration_seconds: Optional[int]) -> Optional[str]:
+                   duration_seconds: Optional[int], words: bool = False) -> Optional[str]:
     """Fuzzy lookup: of the candidates that really are this track, take
     the synced one closest to our duration."""
     rows = _get_json(LRCLIB_SEARCH,
@@ -335,7 +435,7 @@ def _lrclib_search(artist: str, title: str,
         return None
     best, best_delta = None, None
     for row in rows:
-        synced = _synced_of(row)
+        synced = _synced_of(row, words)
         if not synced or not _is_same_track(row, artist, title):
             continue
         row_duration = row.get("duration")
@@ -351,7 +451,7 @@ def _lrclib_search(artist: str, title: str,
 
 
 def _lrclib(artist: str, title: str, album: str,
-            duration_seconds: Optional[int]) -> Optional[str]:
+            duration_seconds: Optional[int], words: bool = False) -> Optional[str]:
     """LRCLIB, tried from most precise to most forgiving.
 
     /api/get is an exact match - the album has to agree and the duration
@@ -375,13 +475,13 @@ def _lrclib(artist: str, title: str, album: str,
         if key in seen:
             continue
         seen.add(key)
-        lrc = _lrclib_get(one_artist, one_title, one_album, one_duration)
+        lrc = _lrclib_get(one_artist, one_title, one_album, one_duration, words)
         if lrc:
             return lrc
 
     for one_artist, one_title in ([(artist, title), (primary, simple)]
                                   if loosened else [(artist, title)]):
-        lrc = _lrclib_search(one_artist, one_title, duration_seconds)
+        lrc = _lrclib_search(one_artist, one_title, duration_seconds, words)
         if lrc:
             return lrc
     return None
@@ -442,13 +542,15 @@ def fetch_synced_lyrics(artist: str, title: str, album: str = "",
     configured, so an unconfigured source costs nothing. Duration is
     passed whenever known so every source returns the right recording.
 
-    Apple is the only source that can supply per-word timing; with
-    word_by_word it emits Enhanced (A2) LRC when Apple has it.
+    Two sources can supply per-word timing: Apple, measured, and LRCLIB,
+    whose Lyricsfile carries word timing for some tracks - often aligned
+    by a tool rather than measured. With word_by_word, Enhanced (A2) LRC
+    comes from Apple when it has it, else from LRCLIB, before any
+    line-level answer.
 
     word_only is for the upgrade pass, whose caller keeps a result only
-    when it has per-word timing. Since Apple is the sole source of that,
-    asking the others is eight round trips spent on an answer that is
-    guaranteed to be discarded, so they are skipped outright.
+    when it has per-word timing. Musixmatch cannot supply that, so it is
+    not asked: a round trip spent on an answer guaranteed to be discarded.
     """
     if not artist or not title:
         return None
@@ -465,7 +567,8 @@ def fetch_synced_lyrics(artist: str, title: str, album: str = "",
         if name not in memo:
             try:
                 if name == "lrclib":
-                    memo[name] = _lrclib(artist, title, album, duration_seconds)
+                    memo[name] = _lrclib(artist, title, album, duration_seconds,
+                                         words=word_by_word)
                 elif name == "musixmatch":
                     memo[name] = _musixmatch(artist, title, album,
                                              duration_seconds, musixmatch_token)
@@ -494,14 +597,19 @@ def fetch_synced_lyrics(artist: str, title: str, album: str = "",
         return (bool(lrc) and not looks_synthetic(lrc)
                 and not carries_no_lyrics(lrc))
 
-    # Apple is the only source with per-word timing, so when that is what
-    # was asked for it has to be tried first - otherwise a line-level hit
-    # from a source earlier in the order wins and Apple is never asked,
-    # silently downgrading every track the others happen to have.
+    # The sources of per-word timing come first when that is what was
+    # asked for - otherwise a line-level hit from a source earlier in the
+    # order wins and they are never asked, silently downgrading every
+    # track the others happen to have. Apple's timing is measured, so it
+    # leads; LRCLIB's Lyricsfile follows.
     if word_by_word and apple_token:
         lrc = source("apple")
         if usable(lrc) and has_word_timing(lrc):
             return stamp_source(lrc, "apple")
+    if word_by_word:
+        lrc = source("lrclib")
+        if usable(lrc) and has_word_timing(lrc):
+            return stamp_source(lrc, "lrclib")
 
     if word_only:
         # Nothing else can answer this question, so stop here rather than

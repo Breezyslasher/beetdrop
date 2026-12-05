@@ -399,11 +399,12 @@
             <details class="explain">
               <summary>What can it work out, and what can it not?</summary>
               <p class="note">
-                Apple is the only source with per-word timing, so a
-                word-by-word sidecar can only have come from Apple. That is
-                an inference from what the other two are capable of, not a
-                guess, and it covers exactly the files a rendering defect
-                would spoil.
+                Until LRCLIB's word timing was read, Apple was the only
+                source with per-word timing, and everything written since
+                carries its tag - so an untagged word-by-word sidecar can
+                only have come from Apple. That is an inference from what
+                the sources were capable of, not a guess, and it covers
+                exactly the files a rendering defect would spoil.
               </p>
               <p class="note">
                 A line-level sidecar is left untagged. LRCLIB, Musixmatch
@@ -438,9 +439,9 @@
           <p class="note">
             Upgrade revisits tracks whose .lrc has no per-word timing, and
             tracks whose word timing jumps backwards mid-line, and replaces
-            the sidecar only where Apple has a good word-level version - the
-            one pass that overwrites an existing sidecar, and only ever with
-            the richer form of the same lyrics. Needs an Apple token.
+            the sidecar only where Apple, or failing that LRCLIB, has a good
+            word-level version - the one pass that overwrites an existing
+            sidecar, and only ever with the richer form of the same lyrics.
           </p>
           <p class="note">
             Re-fetch deletes placeholder .lrc files first - generated junk with
@@ -448,9 +449,11 @@
             tracks up again. Real lyrics, in any language, are never deleted.
           </p>
           <p class="note">
-            Re-render fetches every word-by-word sidecar again and writes it
-            correctly, repairing files left by an older rendering. Nothing is
-            deleted: a sidecar is replaced in place.
+            Re-render fetches every word-by-word sidecar Beetdrop wrote again
+            and writes it correctly, repairing files left by an older
+            rendering. Files another tool wrote - a forced aligner's, say -
+            are left alone. Nothing is deleted: a sidecar is replaced in
+            place.
           </p>
         </details>
       </div>
@@ -820,17 +823,19 @@
       <p class="note">
         Upgrade revisits tracks whose .lrc has no per-word timing, and
         tracks whose word timing jumps backwards mid-line, and replaces
-        the sidecar only where Apple has a good word-level version - the
-        one pass that overwrites an existing sidecar, and only ever with
-        the richer form of the same lyrics. Needs an Apple token.
+        the sidecar only where Apple, or failing that LRCLIB, has a good
+        word-level version - the one pass that overwrites an existing
+        sidecar, and only ever with the richer form of the same lyrics.
       </p>
       <p class="note">
         Apple times syllables, not words, and until v0.48.0 we put a space
         between every one of them - so "Tumble out of bed" was written as
         "Tum ble out of bed". Nothing in a finished .lrc says where the word
         breaks were, so a sound file cannot be told from a spoiled one:
-        this fetches every word-by-word sidecar again and writes it
-        correctly. Only worth running once, on a library built before
+        this fetches every word-by-word sidecar Beetdrop wrote again and
+        writes it correctly. Files another tool wrote - a forced
+        aligner's, which names itself in the file or leaves a .lrc.bak
+        beside it - are left alone. Only worth running once, on a library built before
         v0.48.0. Nothing is deleted: a sidecar is replaced in place, and
         one Apple cannot answer for now is left exactly as it was and
         queued for review above if the fault was a refused match. Needs
@@ -1044,7 +1049,8 @@
       <summary>Why does Apple need a token?</summary>
       <p class="note">
         Apple has the best coverage of the three, including older catalogue
-        the others miss, and is the only source with per-word timing. It
+        the others miss, and its per-word timing is measured; LRCLIB has
+        word timing for some tracks too, often aligned by a tool. It
         needs the media-user-token of a signed-in account with an active
         subscription (browser devtools &rarr; any <code>amp-api</code>
         request &rarr; the Media-User-Token header). Lyrics there are
