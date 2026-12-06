@@ -41,6 +41,7 @@ const app = createApp({
       results: [],
       resultsType: "songs",
       searching: false,
+      fitRound: 0,     // bumped per search, so a stale lyric-fit pass stops
       searched: false,
       grabbing: {},
       updatingYtdlp: false,
@@ -608,6 +609,48 @@ const app = createApp({
       return Math.max(2, Math.round(96 * count / peak));
     },
 
+    async markLyricFit(round) {
+      // Which of these uploads the lyrics are timed to: synced lyrics fit
+      // one edit of a song, and an upload of another runs early or late
+      // against them. Asked one song at a time, after the results are on
+      // screen - the search never waits for it, and LRCLIB gets the
+      // sequential requests it asks for.
+      if (this.resultsType !== "songs") return;
+      if (this.settings && this.settings.lyrics === false) return;
+      const asked = {};
+      for (const r of this.results) {
+        if (round !== this.fitRound) return;      // a newer search took over
+        const artist = (r.artists || [])[0] || "";
+        if (!artist || !r.title || !r.duration_seconds) continue;
+        const key = artist.toLowerCase() + "\u0000" + r.title.toLowerCase();
+        if (!(key in asked)) {
+          try {
+            const body = await this.api("/api/lyrics/lengths?artist="
+              + encodeURIComponent(artist) + "&title=" + encodeURIComponent(r.title));
+            asked[key] = body.lengths || [];
+          } catch (err) {
+            asked[key] = [];
+          }
+        }
+        if (round !== this.fitRound) return;
+        r.lyricFit = this.lyricFit(r.duration_seconds, asked[key]);
+      }
+    },
+
+    lyricFit(duration, lengths) {
+      if (!duration || !lengths || !lengths.length) return null;
+      let near = lengths[0];
+      for (const one of lengths) {
+        if (Math.abs(one.seconds - duration) < Math.abs(near.seconds - duration)) near = one;
+      }
+      if (Math.abs(near.seconds - duration) <= 2) {
+        return { text: "Lyrics fit this length", ok: true };
+      }
+      return { text: "Lyrics are timed to a "
+        + this.fmtDuration(Math.round(near.seconds))
+        + " version - a grab looks for that upload", warn: true };
+    },
+
     verdictFor(result) {
       // The third line on a result row, and the point of the redesign:
       // say what is questionable *before* the grab rather than after it
@@ -695,6 +738,7 @@ const app = createApp({
         this.results = body.results;
         this.resultsType = body.type || "songs";
         this.searched = true;
+        this.markLyricFit(++this.fitRound);
       } catch (err) {
         if (err.message !== "password required") this.showToast("Search failed: " + err.message);
       } finally {

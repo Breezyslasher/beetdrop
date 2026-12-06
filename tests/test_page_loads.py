@@ -13,6 +13,7 @@ one test that fails loudly when the page is broken beats a suite that
 tests markup no browser ever parsed.
 """
 
+import json
 import pathlib
 import socket
 import threading
@@ -450,3 +451,48 @@ class TestTheJudgementLine:
         tab, _ = page
         assert self.verdict(tab, {"title": "9 to 5",
                                   "duration_seconds": 161}) is None
+
+
+class TestTheLyricFitMark:
+    """Search results say which uploads the lyrics are timed to."""
+
+    def test_each_song_result_is_marked(self, page):
+        tab, problems = page
+        results = [
+            {"video_id": "album", "title": "9 to 5", "raw_title": "9 to 5",
+             "artists": ["Dolly Parton"], "album": "9 to 5", "duration_seconds": 166,
+             "thumbnail_url": "", "track_number": None},
+            {"video_id": "video", "title": "9 to 5", "raw_title": "9 to 5",
+             "artists": ["Dolly Parton"], "album": None, "duration_seconds": 183,
+             "thumbnail_url": "", "track_number": None},
+            {"video_id": "nolyrics", "title": "Obscure", "raw_title": "Obscure",
+             "artists": ["Nobody"], "album": None, "duration_seconds": 120,
+             "thumbnail_url": "", "track_number": None},
+        ]
+        asked = []
+
+        def search(route):
+            route.fulfill(content_type="application/json",
+                          body=json.dumps({"type": "songs", "results": results}))
+
+        def lengths(route):
+            asked.append(route.request.url)
+            found = ([{"seconds": 166.0, "source": "lrclib"}]
+                     if "Dolly" in route.request.url else [])
+            route.fulfill(content_type="application/json",
+                          body=json.dumps({"lengths": found}))
+
+        tab.route("**/api/search?*", search)
+        tab.route("**/api/lyrics/lengths?*", lengths)
+        box = tab.locator("form.searchrow input[type=search]")
+        box.fill("9 to 5")
+        box.press("Enter")
+        tab.locator(".card .lyricfit").nth(1).wait_for(timeout=5000)
+        marks = tab.eval_on_selector_all(
+            ".results .card", "cards => cards.map(c => (c.querySelector('.lyricfit') "
+            "|| {}).textContent || '')")
+        assert marks[0] == "Lyrics fit this length"
+        assert marks[1].startswith("Lyrics are timed to a 2:46 version")
+        assert marks[2] == ""                         # nothing to judge by
+        assert len(asked) == 2                        # the same song asked once
+        assert not problems, problems

@@ -180,6 +180,8 @@
           <span class="duration">{{ fmtDuration(r.duration_seconds) }}<template v-if="resultsType === 'videos'"> &middot; video</template></span>
           <span v-if="verdictFor(r)" class="verdict"
                 :class="{warn: verdictFor(r).warn}">{{ verdictFor(r).text }}</span>
+          <span v-if="resultsType === 'songs' && r.lyricFit" class="verdict lyricfit"
+                :class="{warn: r.lyricFit.warn, ok: r.lyricFit.ok}">{{ r.lyricFit.text }}</span>
         </div>
         <button class="grab primary" type="button"
                 @click="grab(r, resultsType === 'videos' ? 'musicvideo' : 'track')"

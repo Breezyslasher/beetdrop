@@ -320,6 +320,22 @@ def create_app(base_config: Optional[Config] = None) -> FastAPI:
         results = await asyncio.to_thread(search, q, limit)
         return {"type": type, "results": [asdict(r) for r in results]}
 
+    @app.get("/api/lyrics/lengths", dependencies=[protected])
+    async def api_lyrics_lengths(artist: str = "", title: str = ""):
+        """The lengths of this song synced lyrics exist for - for marking
+        search results whose upload the lyrics will fit. One song a call,
+        asked in turn by the page, so LRCLIB sees the sequential requests
+        it asks clients for rather than a burst."""
+        config = effective_config()
+        if not config.lyrics_enabled or not artist.strip() or not title.strip():
+            return {"lengths": []}
+        from .lyricfit import lyric_lengths
+        found = await asyncio.to_thread(
+            lyric_lengths, artist, title, config.apple_token,
+            config.apple_storefront)
+        return {"lengths": [{"seconds": round(one.seconds, 1), "source": one.source}
+                            for one in found]}
+
     @app.post("/api/grab", status_code=202, dependencies=[protected])
     async def api_grab(body: GrabRequest):
         if body.format and body.format not in SUPPORTED_FORMATS:

@@ -457,19 +457,24 @@ def search_song_row(developer_token: str, storefront: str, artist: str,
     of the account's allowance, leaving all of it for the lyrics call
     that genuinely needs the subscription.
     """
+    songs = catalog_songs(developer_token, storefront, artist, title)
+    return _best_by_duration(songs, duration_seconds) if songs else None
+
+
+def catalog_songs(developer_token: str, storefront: str, artist: str,
+                  title: str, limit: int = 5) -> list:
+    """The catalog songs a search for this artist and title returns, as
+    Apple gave them - anonymous, for the reason search_song_row gives."""
     data, status, _ = _get_json_auth(
         SEARCH_URL % storefront, developer_token, "",
         {"term": ("%s %s" % (artist, title)).strip(), "types": "songs",
-         "limit": "5"})
+         "limit": str(limit)})
     if status in UNAVAILABLE_STATUS:
         raise AppleUnavailable("catalog search failed (status %s)" % status)
-    if not data:
-        return None
     try:
-        songs = data["results"]["songs"]["data"]
+        return list(data["results"]["songs"]["data"]) if data else []
     except (KeyError, TypeError):
-        return None
-    return _best_by_duration(songs, duration_seconds)
+        return []
 
 
 # A catalog search is a loose text match, so duration alone is not enough

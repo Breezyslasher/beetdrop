@@ -63,6 +63,16 @@ Standalone: no beets, no external tagger, one container.
    come from the tags, falling back to the folder/file names
    ({Artist}/{Album}/{NN} - {Title} or "Artist - Title"); duration always
    comes from the decoded audio, so even untagged files can be matched.
+   Synced lyrics are timed to one edit of a song, so before a song grab
+   downloads anything Beetdrop asks which lengths lyrics exist for
+   (LRCLIB's records, and Apple's catalog when a token is set). If the
+   upload you picked is more than 2 seconds off every one of them - the
+   video version with an intro, the radio cut - and YouTube Music has an
+   upload of the same recording that fits (same title and artist, no
+   live/remix/extended difference), that one is downloaded instead and
+   the job says so; otherwise your pick is kept. Song search results say
+   the same up front: "Lyrics fit this length", or which length they are
+   timed to.
    Placeholder lyrics are rejected: an LRC whose lines are perfectly
    evenly spaced is generated junk, never a real transcription, so it is
    never written. "Delete bad lyrics and re-fetch" (CLI: `scan-lyrics

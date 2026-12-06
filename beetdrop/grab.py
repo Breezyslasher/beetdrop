@@ -20,6 +20,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Callable, Optional
 
+from . import lyricfit
 from .config import Config
 from .download import DownloadError, download_audio, download_video
 from .fulltags import FullTags, verify_audio, write_full_tags
@@ -86,6 +87,46 @@ _mb_clients: dict = {}
 _mb_lock = threading.Lock()
 
 
+def _fit_to_lyrics(config: Config, result: Result, logger) -> tuple:
+    """(the upload to download, a note) - this one, unless lyrics exist
+    only for other lengths of the song and another YouTube Music upload
+    is one of them.
+
+    Lyrics are timed to one edit; an upload of another runs early or late
+    against them throughout, or gets none. Only an upload of the same
+    recording is taken (same title and artist, no live/remix/extended
+    difference), and when none fits the chosen one is kept.
+    """
+    if not config.lyrics_enabled or not result.duration_seconds:
+        return result, ""
+    try:
+        lengths = lyricfit.lyric_lengths(
+            result.primary_artist, result.title, apple_token=config.apple_token,
+            storefront=config.apple_storefront)
+    except Exception:
+        return result, ""
+    if lyricfit.fits(result.duration_seconds, lengths) is not False:
+        return result, ""
+    wanted = ", ".join(lyricfit.clock(one.seconds) for one in lengths[:4])
+    try:
+        better = lyricfit.find_fitting_upload(result, lengths)
+    except Exception:
+        better = None
+    if better is None:
+        if logger is not None:
+            logger.add("lyrics: timed to %s, this upload is %s, and no upload of "
+                       "that length was found - keeping it"
+                       % (wanted, lyricfit.clock(result.duration_seconds)))
+        return result, ""
+    note = ("downloaded the %s upload rather than the %s one: the lyrics are "
+            "timed to %s" % (lyricfit.clock(better.duration_seconds),
+                             lyricfit.clock(result.duration_seconds), wanted))
+    if logger is not None:
+        logger.add("lyrics: %s (video %s instead of %s)"
+                   % (note, better.video_id, result.video_id))
+    return better, note
+
+
 def get_mb_client(config: Config) -> MusicBrainzClient:
     cache_path = config.config_dir / "mb_cache.sqlite3"
     with _mb_lock:
@@ -150,6 +191,7 @@ def run_grab(
 
     on_stage("searching")
     result = lookup_video(video_id)
+    result, fit_note = _fit_to_lyrics(config, result, logger)
     on_resolved(result)
 
     def progress_hook(data: dict) -> None:
@@ -167,7 +209,7 @@ def run_grab(
     try:
         on_stage("downloading")
         audio_path = download_audio(
-            video_id, scratch, fmt=fmt, bitrate=bitrate,
+            result.video_id, scratch, fmt=fmt, bitrate=bitrate,
             cookies_file=config.cookies_file,
             progress_hook=progress_hook,
             postprocessor_hook=postprocessor_hook,
@@ -189,7 +231,8 @@ def run_grab(
         final = _finish_into_library(config, audio_path, tags, cover,
                                      result.duration_seconds)
         return GrabOutcome(inbox_path=final, result=result,
-                           verified=resolution.matched, tags=tags, note=note)
+                           verified=resolution.matched, tags=tags,
+                           note="; ".join(part for part in (fit_note, note) if part))
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
 
